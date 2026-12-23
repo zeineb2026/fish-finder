@@ -23,13 +23,13 @@ function toast(m, ms = 4500) { const e = $('#toast'); e.textContent = m; e.class
 const dmm = (v, p) => { const a = Math.abs(v), d = Math.floor(a + 1e-9); return `${d}°${((a - d) * 60).toFixed(3)}′ ${p[v < 0 ? 1 : 0]}`; };
 
 /* ---------- Carte ---------- */
-const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 17 }).setView(MALTA, innerWidth < 800 ? 10 : 11);
+const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 17 }).setView(MALTA, innerWidth < 799.02 ? 10 : 11);
 map.attributionControl.setPrefix(false);
 const wms = L.tileLayer.wms('https://ows.emodnet-bathymetry.eu/wms', { layers: 'emodnet:mean_atlas_land', format: 'image/png', className: 'emod', attribution: 'EMODnet Bathymetry, Seabed Habitats' }).addTo(map);
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 17 });
 const zoneLayer = L.layerGroup().addTo(map), spotLayer = L.layerGroup().addTo(map), meLayer = L.layerGroup().addTo(map), route = L.layerGroup().addTo(map);
 let reliefLayer, habLayer, scanLayer;
-if (innerWidth >= 800) L.control.zoom({ position: 'topright' }).addTo(map);
+if (innerWidth >= 799.02) L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
 const RAMP = [[0, 178, 245, 226], [8, 98, 230, 215], [20, 38, 201, 214], [40, 24, 158, 214], [70, 30, 112, 200], [110, 44, 74, 172], [180, 45, 47, 128], [400, 24, 24, 78], [1500, 12, 12, 44]];
@@ -97,7 +97,7 @@ function drawSpots() {
   for (const s of st.mine) L.marker([s.lat, s.lon], { title: s.name, alt: s.name, zIndexOffset: 1500, icon: L.divIcon({ className: 'mine', iconSize: [36, 36], html: icon('star') }) }).on('click', () => pick(s)).addTo(spotLayer);
 }
 function pick(s) { st.sel = s; st.tab = 'map'; open(true); render(); drawSpots(); focus(s.lat, s.lon, Math.max(map.getZoom(), 13)); }
-function focus(a, o, z) { const m = innerWidth < 800, p = map.project([a, o], z); if (m) p.y += innerHeight * .24; map.flyTo(map.unproject(p, z), z, { duration: .7 }); }
+function focus(a, o, z) { const m = innerWidth < 799.02, p = map.project([a, o], z); if (m) p.y += innerHeight * .24; map.flyTo(map.unproject(p, z), z, { duration: .7 }); }
 
 function section(s) {
   const g = gridOf(s.lat, s.lon); if (!g) return '';

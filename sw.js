@@ -1,14 +1,15 @@
 // Coquille de l'appli disponible hors réseau. La météo garde sa dernière copie dans l'appli elle-même.
-const V = 'ff-4', SHELL = ['./', 'css/app.css', 'js/app.js', 'js/engine.js', 'js/data.js', 'js/zones.js', 'js/weather.js', 'js/art.js', 'js/db.js', 'data/malta.bin', 'data/malta.json', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/suncalc.js', 'vendor/figtree-latin-wght-normal.woff2', 'vendor/figtree-latin-ext-wght-normal.woff2', 'vendor/bricolage-grotesque-latin-wght-normal.woff2', 'vendor/bricolage-grotesque-latin-ext-wght-normal.woff2', 'icons/logo.svg', 'icons/icon-512.png', 'icons/icon-192.png', 'manifest.webmanifest'];
+const V = 'ff-5', SHELL = ['./', 'css/app.css', 'js/app.js', 'js/engine.js', 'js/data.js', 'js/zones.js', 'js/weather.js', 'js/art.js', 'js/db.js', 'data/malta.bin', 'data/malta.json', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/suncalc.js', 'vendor/figtree-latin-wght-normal.woff2', 'vendor/figtree-latin-ext-wght-normal.woff2', 'vendor/bricolage-grotesque-latin-wght-normal.woff2', 'vendor/bricolage-grotesque-latin-ext-wght-normal.woff2', 'icons/logo.svg', 'icons/icon-512.png', 'icons/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ff-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(V).then(async c => {
+    // Réseau d'abord pour avoir la dernière version ; copie locale si rien ne vient en 3 secondes.
     const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
-    if (hit) { net.catch(() => {}); return hit; }
-    return net;
+    const net = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    if (!hit) return net;
+    return Promise.race([net.then(r => r.ok ? r : hit).catch(() => hit), new Promise(ok => setTimeout(ok, 3000, hit))]);
   }));
 });
 // Alerte automatique (Android, appli installée) : le navigateur réveille ce code de temps en temps.
