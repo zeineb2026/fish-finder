@@ -3,7 +3,8 @@ const B = {
   bream: 'M112,34 C100,8 58,2 32,24 L8,8 C14,26 14,42 8,60 L32,44 C58,66 100,60 112,34Z', grouper: 'M112,38 C104,8 54,0 30,22 L10,16 Q4,34 10,54 L30,46 C54,68 104,66 112,38Z',
   jack: 'M114,33 C94,14 54,12 32,29 L6,8 C16,26 16,42 6,60 L32,38 C54,54 96,52 114,33Z', mahi: 'M112,40 C114,10 84,8 32,30 L4,8 C14,26 14,44 4,62 L32,38 C70,56 104,58 112,40Z',
   slim: 'M112,36 C98,16 58,16 32,30 L10,16 C16,28 16,40 10,54 L32,40 C58,52 98,52 112,36Z', long: 'M118,35 C98,24 52,24 28,31 L6,16 C14,28 14,40 6,54 L28,38 C52,46 98,46 118,35Z',
-  tuna: 'M116,34 C98,10 52,8 26,32 L6,4 C14,24 14,44 6,64 L26,36 C52,60 98,58 116,34Z', squid: 'M4,34 L30,10 L36,22 C60,16 78,20 86,28 L86,40 C78,48 60,52 36,46 L30,58Z',
+  tuna: 'M116,34 C98,10 52,8 26,32 L6,4 C14,24 14,44 6,64 L26,36 C52,60 98,58 116,34Z', sword: 'M92,33 L121,30 L92,37 C74,50 48,48 26,37 L6,60 C14,42 14,26 6,8 L26,31 C36,24 44,24 50,8 L60,23 C74,22 86,26 92,33Z',
+  squid: 'M4,34 L30,10 L36,22 C60,16 78,20 86,28 L86,40 C78,48 60,52 36,46 L30,58Z',
 };
 let n = 0;
 export function fishArt(s) {
@@ -17,7 +18,7 @@ export function fishArt(s) {
   if (s.pat === 'back') for (let i = 0; i < 5; i++) x += `<path d="M${40 + i * 10},14 q6,6 2,12" stroke="#0a2344" stroke-width="2.5" fill="none"/>`;
   if (s.pat === 'brow') x = `<path d="M96,12 Q92,20 95,28" stroke="${b}" stroke-width="6" fill="none"/>`;
   const arms = s.shape === 'squid' ? `<g stroke="${a}" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M86,29 q14,-8 28,-2"/><path d="M86,33 q16,-2 31,2"/><path d="M86,36 q16,4 30,4"/><path d="M86,39 q12,8 24,10"/></g>` : '';
-  const ex = s.shape === 'squid' ? 80 : 98, ey = s.shape === 'long' ? 32 : 30;
+  const ex = s.shape === 'squid' ? 80 : s.shape === 'sword' ? 84 : 98, ey = s.shape === 'long' || s.shape === 'sword' ? 32 : 30;
   return `<svg viewBox="0 0 122 70" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${s.shape === 'squid' ? '#FFD7E5' : b}"/></linearGradient><clipPath id="${id}c"><path d="${p}"/></clipPath></defs>${arms}<path d="${p}" fill="url(#${id})"/><g clip-path="url(#${id}c)">${x}</g><circle cx="${ex}" cy="${ey}" r="4.4" fill="#fff"/><circle cx="${ex + .8}" cy="${ey}" r="2.5" fill="#0a1c30"/></svg>`;
 }
 const I = {

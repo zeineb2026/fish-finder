@@ -1,7 +1,8 @@
 import { analyse, parseTiff, habitatFromRGBA, cell, depthAt, distance, bearing, offset, findSpots, sheltered, crossesLand, inZone } from './engine.js';
 import { ZONES } from './zones.js';
 import { PLACES, AVOID, SPECIES, HAZARDS, RULES, T } from './data.js';
-import { loadWeather, rate, safety, goodWindow } from './weather.js';
+import { loadWeather, rate, safety, goodWindow, safetyOff, tripWindow } from './weather.js';
+import { OFFSHORE, RING, PORTS } from './offshore.js';
 import { fishArt, icon } from './art.js';
 import { allCatches, saveCatch, deleteCatch, shrink } from './db.js';
 
@@ -28,7 +29,8 @@ map.attributionControl.setPrefix(false);
 const wms = L.tileLayer.wms('https://ows.emodnet-bathymetry.eu/wms', { layers: 'emodnet:mean_atlas_land', format: 'image/png', className: 'emod', attribution: 'EMODnet Bathymetry, Seabed Habitats' }).addTo(map);
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 17 });
 const zoneLayer = L.layerGroup().addTo(map), spotLayer = L.layerGroup().addTo(map), meLayer = L.layerGroup().addTo(map), route = L.layerGroup().addTo(map);
-let reliefLayer, habLayer, scanLayer;
+let reliefLayer, habLayer, scanLayer, largeLayer;
+const ringLayer = L.polygon(RING, { color: '#FFD23F', weight: 3, dashArray: '10 8', fill: false, interactive: false });
 if (innerWidth >= 799.02) L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
@@ -53,7 +55,7 @@ function paint(g, mode) {
 }
 const layers = store.get('layers', { hab: false, osm: false });
 function applyLayers() {
-  layers.osm ? (osm.addTo(map), wms.remove(), reliefLayer?.remove(), scanLayer?.remove()) : (osm.remove(), wms.addTo(map), reliefLayer?.addTo(map), scanLayer?.addTo(map));
+  layers.osm ? (osm.addTo(map), wms.remove(), largeLayer?.remove(), reliefLayer?.remove(), scanLayer?.remove()) : (osm.remove(), wms.addTo(map), largeLayer?.addTo(map), reliefLayer?.addTo(map), scanLayer?.addTo(map));
   layers.hab ? habLayer?.addTo(map) : habLayer?.remove(); store.set('layers', layers);
 }
 function drawZones() {
@@ -68,7 +70,8 @@ function drawZones() {
 const avoid = (a, o) => AVOID.some(v => distance(a, o, v[0], v[1]) < v[2]) || ZONES.some(z => inZone(z, a, o) || distance(a, o, ...(z.c || z.p[0])) < 250);
 const gridOf = (a, o) => st.grids.find(g => cell(g, a, o) >= 0);
 function label(s) {
-  if (s.mine) return { name: s.name, sub: t('mySpot') };
+  if (s.mine || s.port) return { name: s.name, sub: t('mySpot') };
+  if (s.off) return { name: s[lang], sub: t(s.kind) };
   if (!inMalta(s.lat, s.lon)) return { name: t(s.kind), sub: `${dmm(s.lat, 'NS')}  ${dmm(s.lon, 'EW')}` };
   let b = null; for (const p of PLACES) { const d = distance(p[1], p[2], s.lat, s.lon); if (!b || d < b.d) b = { p, d }; }
   if (b.d < 450) return { name: b.p[0], sub: t(s.kind) };
@@ -79,6 +82,7 @@ function label(s) {
 function fishFor(s, m = month()) {
   const pel = Math.min(1, s.max / 70);
   return SPECIES.map(f => {
+    if (f.id === 'swordfish' && m < 4) return null;
     const lo = Math.max(f.d[0], s.min), hi = Math.min(f.d[1], s.max); if (hi < lo) return null;
     const known = s.known > .3, h = known ? Math.min(1, s.rock * f.h[0] * 1.2 + s.grass * f.h[1] * 1.2 + s.sand * f.h[2] + Math.max(0, 1 - s.rock - s.grass - s.sand) * .45 * Math.max(...f.h.slice(0, 3))) : .5;
     const rel = f.h[0] > .7 ? Math.min(.35, s.relief / 90) : 0, center = s.depth >= f.d[0] && s.depth <= f.d[1] ? 1 : .7;
@@ -90,13 +94,14 @@ function shelterOf(s) { const i = nowHour(), g = gridOf(s.lat, s.lon); if (i < 0
 const color = v => v >= .75 ? '#FF5C8E' : v >= .6 ? '#FF9F2E' : '#FFD23F';
 function drawSpots() {
   spotLayer.clearLayers();
-  for (const s of st.spots) {
+  if (!st.far) for (const s of st.spots) {
     const on = s === st.sel, z = on ? 46 : 34;
     L.marker([s.lat, s.lon], { title: label(s).name, alt: label(s).name, zIndexOffset: on ? 999 : s.score * 100, icon: L.divIcon({ className: 'pin' + (on ? ' on' : ''), iconSize: [z, z], iconAnchor: [z / 2, z], html: `<svg viewBox="0 0 40 46"><path d="M20 45C12 35 3 28 3 18a17 17 0 0 1 34 0c0 10-9 17-17 27z" fill="${color(s.score)}" stroke="#fff" stroke-width="2.500"/><path d="M31 18c-4-7-12-7-17-2l-5-4c2 4 2 8 0 12l5-4c5 5 13 5 17-2z" fill="#062A4F"/><circle cx="25" cy="16.500" r="1.500" fill="#fff"/></svg>` }) }).on('click', () => pick(s)).addTo(spotLayer);
   }
+  if (st.far) for (const s of OFFSHORE) { const on = s === st.sel, z = on ? 46 : 36; L.marker([s.lat, s.lon], { title: s[lang], alt: s[lang], zIndexOffset: on ? 999 : 500, icon: L.divIcon({ className: 'pin off' + (on ? ' on' : ''), iconSize: [z, z], iconAnchor: [z / 2, z / 2], html: `<svg viewBox="0 0 40 40"><path d="M20 2l18 18-18 18L2 20z" fill="${s.unsure ? '#CDBBFF' : '#8E6BFF'}" stroke="#fff" stroke-width="2.500"/><path d="M31 20c-4-7-12-7-17-2l-5-4c2 4 2 8 0 12l5-4c5 5 13 5 17-2z" fill="#041632"/></svg>` }) }).on('click', () => pick(s)).addTo(spotLayer); }
   for (const s of st.mine) L.marker([s.lat, s.lon], { title: s.name, alt: s.name, zIndexOffset: 1500, icon: L.divIcon({ className: 'mine', iconSize: [36, 36], html: icon('star') }) }).on('click', () => pick(s)).addTo(spotLayer);
 }
-function pick(s) { st.sel = s; st.tab = 'map'; open(true); render(); drawSpots(); focus(s.lat, s.lon, Math.max(map.getZoom(), 13)); }
+function pick(s) { st.sel = s; if (!s.mine) st.far = !!s.off; st.tab = 'map'; open(true); render(); drawSpots(); focus(s.lat, s.lon, s.off ? 11 : Math.max(map.getZoom(), 13)); if (s.off) offWeather(s); }
 function focus(a, o, z) { const m = innerWidth < 799.02, p = map.project([a, o], z); if (m) p.y += innerHeight * .24; map.flyTo(map.unproject(p, z), z, { duration: .7 }); }
 
 function section(s) {
@@ -114,16 +119,44 @@ function section(s) {
 const bottom = s => { if (s.known < .3) return t('unknown'); const a = [['rock', s.rock], ['grass', s.grass], ['sand', s.sand]].sort((x, y) => y[1] - x[1])[0]; return a[1] > .3 ? t(a[0]) : t('mixed'); };
 const fromMe = s => st.me ? distance(st.me.lat, st.me.lon, s.lat, s.lon) : null;
 function row(s, i) { const n = label(s), d = fromMe(s), sh = shelterOf(s); return `<li style="--i:${Math.min(i, 12)}"><button data-spot="${st.spots.indexOf(s)}"><span class="score" style="--c:${color(s.score)}">${fishArt(fishFor(s)[0]?.f || SPECIES[6])}</span><span class="tx"><b>${n.name}</b><small><strong>${t('q')[grade(s.score)]}</strong> · ${num(s.depth)} m${d != null ? ` · ${num(d / NM, 1)} nm` : ''}${sh ? ` · <em>${t('yes')}</em>` : ''}</small></span></button></li>`; }
+const offFish = s => { const g = st.grids[1], q = g ? cell(g, s.lat, s.lon) : -1, a = q < 0 ? { rock: 0, grass: 0, sand: 0, known: 0 } : analyse(g, q % g.w, Math.floor(q / g.w)); return fishFor({ ...a, ...s }); };
+const boat = store.get('boat', { kn: 15, l: null });
+const portFor = s => { const a = st.me || s; return PORTS.map(p => ({ port: 1, name: p[0], lat: p[1], lon: p[2], d: distance(a.lat, a.lon, p[1], p[2]) })).sort((x, y) => x.d - y.d)[0]; };
+const wxOff = store.get('wxoff', {});
+async function offWeather(s) {
+  const c = wxOff[s.id]; if (c && Date.now() - c.at < 18e5) return;
+  try { wxOff[s.id] = await loadWeather(s.lat, s.lon); for (const k of Object.keys(wxOff).sort((a, b) => wxOff[b].at - wxOff[a].at).slice(5)) delete wxOff[k]; store.set('wxoff', wxOff); st.offErr = null; } catch (e) { console.warn(e); st.offErr = s.id; }
+  if (st.sel === s) render(true);
+}
+const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+const colon = () => lang === 'fr' ? ' : ' : ': ';
+function offView(s) {
+  const atSea = st.me && depthAt(st.grids[0], st.me.lat, st.me.lon) != null && distance(st.me.lat, st.me.lon, s.lat, s.lon) < 60 * NM;
+  const p = portFor(s), from = atSea ? st.me : p, d = distance(from.lat, from.lon, s.lat, s.lon) / NM, back = distance(p.lat, p.lon, s.lat, s.lon) / NM, go = (d + back) / boat.kn, w = wxOff[s.id], tz = 'Europe/Malta';
+  let wx = `<p class="mut">${t(st.offErr === s.id ? 'noData' : 'offLoad')}</p>`;
+  if (w) {
+    const i = w.hours.reduce((b, h, k) => Math.abs(h.t - Date.now()) < Math.abs(w.hours[b].t - Date.now()) ? k : b, 0), h = w.hours[i], n = Math.max(1, Math.ceil(go + 3)), seg = w.hours.slice(i, i + n), top = f => Math.max(...seg.map(x => x[f] ?? 0)), run = seg.map(safetyOff), k = run.includes('nogo') ? 'nogo' : run.includes('caution') ? 'caution' : run.includes('unknown') || run.length < n ? 'unknown' : 'go', win = tripWindow(w, go + 3, tz), old = Date.now() - w.at > 7.2e6;
+    wx = `${old ? `<p class="warn">${t('noNet').replace('{t}', time(w.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}<div class="verdict ${k}"><small>${t('ifNow')}, ${time(h.t)} – ${time(h.t + n * 3.6e6)}</small><h2>${k === 'unknown' ? '–' : t({ go: 'offGo', caution: 'offCaution', nogo: 'offNogo' }[k])}</h2><p class="wl">${t('worst')}${colon()}${t('wind').toLowerCase()} ${num(top('wind_speed_10m'))} kn, ${t('gust')} ${num(top('wind_gusts_10m'))}, ${t('wave').toLowerCase()} ${num(top('wave_height'), 1)} m</p></div><p>${win ? `${t('offWin')}${colon()}<b>${time(win.from, { weekday: 'long', day: 'numeric' })}, ${time(win.from)} – ${time(win.to)}</b>` : t('offNo')}</p>`;
+  }
+  return `<button class="back" data-back>${icon('back')}${t('back')}</button><h2>${s[lang]}</h2><p class="mut">${dmm(s.lat, 'NS')}  ${dmm(s.lon, 'EW')} · ${num(s.nm)} nm ${t('fromCoast')}</p>${s.unsure ? `<p class="warn">${t('unsure')}</p>` : ''}${s.id === 'e1' ? `<p class="warn">${t('ships')}</p>` : ''}${wx}
+  <div class="act"><button class="cta" data-guide>${icon('arrow')}${t('guide')}</button><button class="sec-b" data-gpx>${t('gpx')}</button></div>
+  <h3>${t('trip')}</h3><dl class="facts"><div><dt>${atSea ? t('here') : t('fromP').replace('{p}', p.name)}</dt><dd>${num(d)} nm</dd></div><div><dt>${t('roundT')}</dt><dd>${hm(go)}</dd></div><div><dt>${t('depth')}</dt><dd>${num(s.min)}–${num(s.max)} m</dd></div><div><dt>${t('fuelN')}</dt><dd>${boat.l ? `${num(Math.ceil((d + back) * boat.l * 1.5))} L` : '–'}</dd></div></dl><p class="mut">${boat.l ? `${t('fuelN')}${colon()}${t('fuelS')}.` : t('noFuel')}</p>
+  <div class="boat"><label>${t('speedB')}<input id="bKn" inputmode="decimal" value="${boat.kn}"></label><label>${t('fuelB')}<input id="bL" inputmode="decimal" value="${boat.l ?? ''}"></label></div>
+  ${section(s)}<h3>${t('expect')}</h3>${fishGrid(offFish(s))}<h3>${t('offSafe')}</h3><ul class="plain">${t('offList').map(x => `<li>${x}</li>`).join('')}</ul>`;
+}
 const fishGrid = f => f.length ? `<div class="fgrid">${f.map(x => `<button data-fish="${x.f.id}">${fishArt(x.f)}<b>${x.f[lang]}</b>${x.f.tn ? `<bdi class="tn" lang="aeb">${x.f.tn[0]}</bdi>` : ''}<small class="${x.v > .7 ? 'hi' : ''}">${t(x.v > .7 ? 'likely' : 'possible')}</small></button>`).join('')}</div>` : `<p>${t('none')}</p>`;
 function spotList() {
+  const seg = `<div class="seg two">${[['coast', false], ['offshore', true]].map(([k, v]) => `<button data-far="${v ? 1 : 0}" aria-pressed="${!!st.far === v}">${t(k)}</button>`).join('')}</div>`;
+  if (st.far) return `${seg}<p class="mut">${t('offSub')}</p>${['n', 'w', 's', 'e'].map(z => `<h2>${t('z' + z)}</h2><ul class="list">${OFFSHORE.filter(s => s.zone === z).sort((a, b) => a.nm - b.nm).map((s, i) => `<li style="--i:${i}"><button data-off="${s.id}"><span class="score" style="--c:#d9ccff">${fishArt(offFish(s)[0]?.f || SPECIES[3])}</span><span class="tx"><b>${s[lang]}</b><small><strong>${num(s.nm)} nm</strong> ${t('fromCoast')} · ${num(s.min)}–${num(s.max)} m</small></span></button></li>`).join('')}</ul>`).join('')}`;
   const l = [...st.spots];
   if (st.sort === 'near' && st.me) { l.sort((a, b) => fromMe(a) - fromMe(b)); const k = l.filter(s => fromMe(s) < 40 * NM); l.splice(0, l.length, ...k); }
   else if (st.sort === 'calm') l.sort((a, b) => (shelterOf(b) === true) - (shelterOf(a) === true) || b.score - a.score);
   else l.sort((a, b) => b.score - a.score);
-  return `${st.mine.length ? `<h2>${t('mine')}</h2><ul class="list">${st.mine.map((s, i) => `<li><button data-mine="${i}"><span class="score star">${icon('star')}</span><span class="tx"><b>${esc(s.name)}</b>${st.me ? `<small>${num(fromMe(s) / NM, 1)} nm</small>` : ''}</span></button></li>`).join('')}</ul>` : ''}<h2>${t('best')}</h2><p class="mut">${t('bestSub')}</p><div class="seg">${['top', 'near', 'calm'].map(k => `<button data-sort="${k}" aria-pressed="${st.sort === k}">${t(k)}</button>`).join('')}</div>${l.length ? '' : `<p class="warn">${t('noNear')}</p>`}
+  return `${seg}${st.mine.length ? `<h2>${t('mine')}</h2><ul class="list">${st.mine.map((s, i) => `<li><button data-mine="${i}"><span class="score star">${icon('star')}</span><span class="tx"><b>${esc(s.name)}</b>${st.me ? `<small>${num(fromMe(s) / NM, 1)} nm</small>` : ''}</span></button></li>`).join('')}</ul>` : ''}<h2>${t('best')}</h2><p class="mut">${t('bestSub')}</p><div class="seg">${['top', 'near', 'calm'].map(k => `<button data-sort="${k}" aria-pressed="${st.sort === k}">${t(k)}</button>`).join('')}</div>${l.length ? '' : `<p class="warn">${t('noNear')}</p>`}
   <ul class="list">${l.map(row).join('')}</ul>`;
 }
 function spotView(s) {
+  if (s.off) return offView(s);
   if (s.mine) {
     const g = gridOf(s.lat, s.lon), q = g ? cell(g, s.lat, s.lon) : -1, a = q < 0 ? null : analyse(g, q % g.w, Math.floor(q / g.w)), f = a ? fishFor({ ...s, ...a }) : [], d = fromMe(s);
     return `<button class="back" data-back>${icon('back')}${t('back')}</button><h2>${esc(s.name)}</h2><p class="mut">${dmm(s.lat, 'NS')}  ${dmm(s.lon, 'EW')}${d != null ? ` · ${num(d / NM, 1)} nm` : ''}</p><div class="act"><button class="cta" data-guide>${icon('arrow')}${t('guide')}</button><button class="sec-b" data-delspot>${t('del')}</button></div>${a ? `<p><b>${t('depth')}</b> ${num(a.min)}–${num(a.max)} m · ${bottom(a)}</p>${section({ ...s, ...a })}<h3>${t('expect')}</h3>${fishGrid(f)}` : ''}`;
@@ -216,7 +249,7 @@ function seaView() {
 }
 function fishView() {
   const m = month(), mo = k => new Date(2026, k - 1, 15).toLocaleDateString(lang, { month: 'narrow' });
-  const card = f => `<details id="f-${f.id}"><summary>${fishArt(f)}<span><b>${f[lang]}</b>${f.tn ? `<span class="tn"><bdi lang="aeb">${f.tn[0]}</bdi> · ${f.tn[1]}</span>` : ''}<small>${f.mt} · <i>${f.la}</i></small></span></summary><div class="fd"><div class="mon" role="img" aria-label="${t('seasonl')}: ${f.m.map(k => new Date(2026, k - 1, 15).toLocaleDateString(lang, { month: 'long' })).join(', ')}">${[...Array(12)].map((_, k) => `<i class="${f.m.includes(k + 1) ? 'y' : ''}${k + 1 === m ? ' n' : ''}">${mo(k + 1)}</i>`).join('')}</div><p><b>${t('depth')}</b> ${f.d[0]}–${f.d[1]} m${f.min ? `<br><b>${t('min')}</b> ${f.min} cm` : ''}<br><b>${t('tech')}</b> ${f.how[lang]}<br><b>${t('baitl')}</b> ${f.bait[lang]}</p>${f.note ? `<p class="warn">${f.note[lang]}</p>` : ''}</div></details>`;
+  const card = f => `<details id="f-${f.id}"><summary>${fishArt(f)}<span><b>${f[lang]}</b>${f.tn ? `<span class="tn"><bdi lang="aeb">${f.tn[0]}</bdi> · ${f.tn[1]}</span>` : ''}<small>${f.mt} · <i>${f.la}</i></small></span></summary><div class="fd"><div class="mon" role="img" aria-label="${t('seasonl')}: ${f.m.map(k => new Date(2026, k - 1, 15).toLocaleDateString(lang, { month: 'long' })).join(', ')}">${[...Array(12)].map((_, k) => `<i class="${f.m.includes(k + 1) ? 'y' : ''}${k + 1 === m ? ' n' : ''}">${mo(k + 1)}</i>`).join('')}</div><p><b>${t('depth')}</b> ${f.pel ? t('pelag') : `${f.d[0]}–${f.d[1]} m`}${f.min ? `<br><b>${t('min')}</b> ${f.min} cm` : ''}<br><b>${t('tech')}</b> ${f.how[lang]}<br><b>${t('baitl')}</b> ${f.bait[lang]}</p>${f.note ? `<p class="warn">${f.note[lang]}</p>` : ''}</div></details>`;
   return `<h2>${t('season')}</h2>${SPECIES.filter(f => f.m.includes(m)).map(card).join('')}<h2>${t('other')}</h2>${SPECIES.filter(f => !f.m.includes(m)).map(card).join('')}<h2>${t('hazards')}</h2>${HAZARDS.map(h => `<p class="warn"><b>${h[lang][0]}</b><br>${h[lang][1]}</p>`).join('')}`;
 }
 const rulesView = () => `<button class="back" data-tab="today">${icon('back')}${t('back')}</button><h2>${t('info')}</h2><p class="warn"><b>${t('sosT')}</b><br>${t('sos')}</p>${RULES[lang].map(r => `<article class="rule"><h3>${r[0]}</h3><p>${r[1]}</p><a href="${r[2]}" target="_blank" rel="noopener">${new URL(r[2]).hostname}</a></article>`).join('')}<p class="warn">${t('nav')}</p><h2>${t('backupT')}</h2><p>${t('backupP')}</p><div class="act"><button class="sec-b" data-backup>${t('backup')}</button><label class="sec-b">${t('restore')}<input type="file" id="rest" accept=".json,application/json" class="vh"></label></div>`;
@@ -228,6 +261,8 @@ function render(keep) {
   const b = $('#body'), y = b.scrollTop; document.body.dataset.tab = st.tab;
   b.innerHTML = { today: todayView, map: () => st.sel ? spotView(st.sel) : spotList(), log: logView, fish: fishView, rules: rulesView }[st.tab](); b.scrollTop = keep ? y : 0;
   const m = b.querySelector('.more'); if (m) m.ontoggle = () => { st.more = m.open; };
+  for (const [id, k, lo, hi] of [['#bKn', 'kn', 3, 60], ['#bL', 'l', .1, 50]]) { const e = $(id); if (e) e.onchange = () => { const v = parseFloat(e.value.replace(',', '.')); if (v >= lo && v <= hi) boat[k] = v; else if (k === 'l' && !e.value.trim()) boat.l = null; store.set('boat', boat); render(true); }; }
+  st.far && st.tab === 'map' ? ringLayer.addTo(map) : ringLayer.remove();
   const f = $('#rest'); if (f) f.onchange = () => f.files[0] && restore(f.files[0]);
 }
 function open(v) { document.body.classList.toggle('open', v); }
@@ -266,11 +301,11 @@ function guideTick() {
   const s = st.target, n = $('#nav'); if (!s) return; n.hidden = false;
   const head = `<button class="x" data-stop aria-label="${t('stop')}">${icon('x')}</button>`;
   if (!st.me) { n.innerHTML = `${head}<p>${label(s).name}<br><small>${t('locate')}…</small></p>`; return; }
-  const m = st.me, d = distance(m.lat, m.lon, s.lat, s.lon), b = bearing(m.lat, m.lon, s.lat, s.lon), g = gridOf(m.lat, m.lon), sp = m.speed > .4 ? m.speed : null;
-  const z = ZONES.find(q => inZone(q, m.lat, m.lon)), land = g && g === gridOf(s.lat, s.lon) && crossesLand(g, m.lat, m.lon, s.lat, s.lon);
+  const m = st.me, d = distance(m.lat, m.lon, s.lat, s.lon), b = bearing(m.lat, m.lon, s.lat, s.lon), g = st.grids.find(q => cell(q, m.lat, m.lon) >= 0 && cell(q, s.lat, s.lon) >= 0), sp = m.speed > .4 ? m.speed : null;
+  const z = ZONES.find(q => inZone(q, m.lat, m.lon)), land = g && crossesLand(g, m.lat, m.lon, s.lat, s.lon);
   if (z && st.zoneHit !== z) { navigator.vibrate?.([300, 100, 300]); } st.zoneHit = z;
   if (d < 60 && !st.arrived) { st.arrived = true; navigator.vibrate?.([200, 80, 200, 80, 400]); }
-  n.innerHTML = `${head}<div class="dial" style="transform:rotate(${b - (st.heading ?? 0)}deg)">${icon('arrow')}</div><div class="nv"><b>${st.arrived && d < 120 ? t('arrived') : label(s).name}</b><dl><div><dt>${t('dist')}</dt><dd>${d < 500 ? num(d) + ' m' : num(d / NM, 2) + ' nm'}</dd></div><div><dt>${t('bear')}</dt><dd>${String(Math.round(b) % 360).padStart(3, '0')}°</dd></div><div><dt>${t('speed')}</dt><dd>${sp ? num(sp * 1.94384, 1) + ' kn' : '–'}</dd></div><div><dt>${t('eta')}</dt><dd>${sp ? time(Date.now() + d / sp * 1000) : '–'}</dd></div></dl></div>${z ? `<p class="warn">${t('zone').replace('{z}', z.name)}</p>` : land ? `<p class="warn">${t('land')}</p>` : ''}`;
+  n.innerHTML = `${head}<div class="dial" style="transform:rotate(${b - (st.heading ?? 0)}deg)">${icon('arrow')}</div><div class="nv"><b>${st.arrived && d < 120 ? t('arrived') : label(s).name}</b><dl><div><dt>${t('dist')}</dt><dd>${d < 500 ? num(d) + ' m' : num(d / NM, 2) + ' nm'}</dd></div><div><dt>${t('bear')}</dt><dd>${String(Math.round(b) % 360).padStart(3, '0')}°</dd></div><div><dt>${t('speed')}</dt><dd>${sp ? num(sp * 1.94384, 1) + ' kn' : '–'}</dd></div><div><dt>${t('eta')}</dt><dd>${sp ? time(Date.now() + d / sp * 1000) : '–'}</dd></div></dl></div>${s.port ? '' : `<button class="hm" data-home>${t('home')}</button>`}${z ? `<p class="warn">${t('zone').replace('{z}', z.name)}</p>` : land ? `<p class="warn">${t('land')}</p>` : ''}`;
   route.clearLayers(); L.polyline([[m.lat, m.lon], [s.lat, s.lon]], { color: land ? '#E4362B' : '#fff', weight: 4, dashArray: '8 9' }).addTo(route);
 }
 export function parseCoords(x) {
@@ -295,16 +330,16 @@ async function scan() {
   if (map.getZoom() < 9) return toast(t('scanZoom'));
   const c = map.getCenter(), b = $('#scan'), vb = map.getBounds(), half = Math.min(.22, Math.max(.06, (vb.getNorth() - vb.getSouth()) / 2)); b.disabled = true; b.classList.add('busy'); b.innerHTML = icon('scan') + t('scanning');
   try {
-    let g = gridOf(c.lat, c.lng); const box = [c.lat - half, c.lng - half * 1.25, c.lat + half, c.lng + half * 1.25];
+    let g = st.grids.slice(0, 1).find(q => cell(q, c.lat, c.lng) >= 0); const box = [c.lat - half, c.lng - half * 1.25, c.lat + half, c.lng + half * 1.25];
     if (!g || g !== st.grids[0]) {
       const r = await fetch(`https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=image/tiff&subset=Lat(${box[0].toFixed(4)},${box[2].toFixed(4)})&subset=Long(${box[1].toFixed(4)},${box[3].toFixed(4)})`, { signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw new Error('wcs'); g = parseTiff(await r.arrayBuffer());
       const u = l => `https://ows.emodnet-seabedhabitats.eu/geoserver/emodnet_view/wms?service=WMS&version=1.1.1&request=GetMap&srs=EPSG:4326&bbox=${g.west},${g.north - g.h * g.dy},${g.west + g.w * g.dx},${g.north}&width=${g.w}&height=${g.h}&format=image/png&transparent=true&styles=&layers=${l}`;
       const [p, q] = await Promise.all([pixels(u('eusm2025_msfd_full'), g.w, g.h).catch(() => null), pixels(u('eov_seagrass_group'), g.w, g.h).catch(() => null)]);
-      g.hab = p ? habitatFromRGBA(p, g.w * g.h, q) : new Uint8Array(g.w * g.h); st.grids.splice(1, 3, g); scanLayer?.remove(); scanLayer = paint(g); if (!layers.osm) scanLayer.addTo(map);
+      g.hab = p ? habitatFromRGBA(p, g.w * g.h, q) : new Uint8Array(g.w * g.h); st.grids.splice(2, 3, g); scanLayer?.remove(); scanLayer = paint(g); if (!layers.osm) scanLayer.addTo(map);
     }
     const near = findSpots(g, { limit: 15, gap: 700, minScore: .33, exclude: avoid, bounds: box }).filter(s => !st.spots.some(o => distance(o.lat, o.lon, s.lat, s.lon) < 600));
-    st.spots.push(...near); st.sel = null; drawSpots(); weather(c.lat, c.lng); toast(near.length ? t('found').replace('{n}', near.length) : t('scanNone')); if (near.length) render();
+    st.spots.push(...near); st.sel = null; st.far = false; drawSpots(); weather(c.lat, c.lng); toast(near.length ? t('found').replace('{n}', near.length) : t('scanNone')); if (near.length) render();
   } catch (e) { console.warn(e); toast(t('scanFail')); }
   b.disabled = false; b.classList.remove('busy'); b.innerHTML = icon('scan') + t('scan');
 }
@@ -324,6 +359,8 @@ document.addEventListener('click', e => {
   if (d.tab) { const same = d.tab === st.tab; st.tab = d.tab; if (st.sel) { st.sel = null; drawSpots(); } open(d.tab !== 'map' || (same && !document.body.classList.contains('open'))); render(); }
   else if (d.spot) pick(st.spots[d.spot]); else if ('back' in d) { st.sel = null; render(); drawSpots(); }
   else if (d.sort) { if (d.sort === 'near' && !st.me) locate(); st.sort = d.sort; render(); }
+  else if (d.far) { st.far = d.far === '1'; open(true); render(); drawSpots(); if (st.far) map.flyToBounds(ringLayer.getBounds(), innerWidth < 799.02 ? { paddingTopLeft: [10, 10], paddingBottomRight: [10, innerHeight * .66], duration: .7 } : { padding: [20, 20], duration: .7 }); else map.flyTo(MALTA, innerWidth < 799.02 ? 10 : 11, { duration: .7 }); }
+  else if (d.off) pick(OFFSHORE.find(s => s.id === d.off)); else if ('home' in d) startGuide(portFor(st.me || st.target));
   else if (d.mine) pick(st.mine[d.mine]); else if ('loc' in d) locate(); else if ('all' in d) { st.tab = 'map'; open(true); render(); } else if ('scanme' in d) { st.tab = 'map'; open(false); render(); map.setView([st.me.lat, st.me.lon], 12, { animate: false }); scan(); }
   else if ('cal' in d) calendar(); else if ('alert' in d) toggleAlert(); else if ('add' in d) catchForm(); else if (d.catch) catchCard(st.catches.find(c => c.id === d.catch));
   else if ('delspot' in d) { if (!d.sure) { d.sure = 1; b.textContent = t('delQ'); b.classList.add('red'); return; } st.mine = st.mine.filter(s => s !== st.sel); store.set('mine', st.mine); st.sel = null; drawSpots(); render(); }
@@ -336,13 +373,14 @@ $('#grip').onclick = () => open(!document.body.classList.contains('open')); $('#
 $('#bLoc').onclick = locate; $('#scan').onclick = scan;
 $('#bLayer').onclick = () => { const d = $('#dlg'); d.innerHTML = `<form method="dialog"><h2>${t('opts')}</h2>${[['hab', 'layers'], ['osm', 'osm']].map(([k, l]) => `<label class="sw"><input type="checkbox" name="${k}" ${layers[k] ? 'checked' : ''}><span>${t(l)}</span></label>`).join('')}<div class="leg">${[[1, 'rock'], [6, 'grass'], [2, 'sand'], [4, 'mixed']].map(([c, l]) => `<span><i style="background:rgb(${HCOL[c]})"></i>${t(l)}</span>`).join('')}</div><div class="act"><button class="sec-b" type="button" id="bCoord">${t('coords')}</button><button class="cta">${t('close')}</button></div></form>`; d.showModal(); d.querySelector('#bCoord').onclick = () => { d.close(); d.onchange = null; coordDialog(); }; d.onchange = e => { if (e.target.name in layers) { layers[e.target.name] = e.target.checked; applyLayers(); } }; };
 
-const showScan = () => document.body.classList.toggle('far', map.getZoom() >= 9 && !inMalta(map.getCenter().lat, map.getCenter().lng)); map.on('moveend', showScan);
+const inLarge = c => c.lat > 35.3 && c.lat < 36.5 && c.lng > 13.6 && c.lng < 15.2, showScan = () => document.body.classList.toggle('far', map.getZoom() >= 9 && !inLarge(map.getCenter())); map.on('moveend', showScan);
 
 /* ---------- Démarrage ---------- */
 async function start() {
   open(true); render(); allCatches().then(c => { st.catches = c; if (st.tab === 'log') render(); }).catch(console.warn); drawZones(); const c = store.get('wx', null); if (c && Date.now() - c.at < 5 * 864e5) { st.wx = c; st.tz = inMalta(c.lat, c.lon) ? 'Europe/Malta' : undefined; }
   const [m, b] = await Promise.all([fetch('data/malta.json').then(r => r.json()), fetch('data/malta.bin').then(r => r.arrayBuffer())]), n = m.w * m.h, i16 = new Int16Array(b, 0, n);
-  const g = { ...m, z: Float32Array.from(i16, v => v === 32767 ? NaN : v / 10), hab: new Uint8Array(b, n * 2, n) }; st.grids = [g];
+  const g = { ...m, z: Float32Array.from(i16, v => v === 32767 ? NaN : v / 10), hab: new Uint8Array(b, n * 2, n) }; const [lm, lb] = await Promise.all([fetch('data/large.json').then(r => r.json()), fetch('data/large.bin').then(r => r.arrayBuffer())]), ln = lm.w * lm.h, big = { ...lm, z: Float32Array.from(new Int16Array(lb, 0, ln), v => v === 32767 ? NaN : v / 10), hab: new Uint8Array(lb, ln * 2, ln) };
+  st.grids = [g, big]; largeLayer = paint(big);
   reliefLayer = paint(g); habLayer = paint(g, 'hab'); applyLayers();
   st.spots = findSpots(g, { limit: 40, exclude: avoid }); drawSpots(); render(true); weather(...MALTA.map((v, i) => i ? 14.45 : 35.98));
   if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1') navigator.serviceWorker.register('sw.js').catch(console.warn);

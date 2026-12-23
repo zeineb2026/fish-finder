@@ -5,9 +5,11 @@ Sur téléphone : https://zeineb2026.github.io/fish-finder/ (le GPS exige une ad
 
 - `app/` : l'application, sans étape de compilation
 - `logos/` : les quatre propositions (logo retenu : A, sonar)
-- `outils/build-data.mjs` : refabrique le relief de Malte ; `outils/test.mjs` : tests
+- `outils/build-data.mjs` : refabrique le relief de Malte 
+- `outils/build-large.mjs` : relief du large (jusqu'à la Sicile) ; `outils/build-offshore.mjs` : zones du large, limite des 20 milles et ports
+- `outils/test.mjs` : tests
 
-Sources : EMODnet Bathymetry et Seabed Habitats, Open-Meteo (usage non commercial), Transport Malta avis 113/2024, règlement UE 2019/1241, OpenStreetMap.
+Sources : EMODnet Bathymetry et Seabed Habitats, Open-Meteo (usage non commercial), Transport Malta avis 113/2024, règlements UE 2019/1241 et 2019/1154 (espadon), OpenStreetMap.
 
 Mise à jour en ligne : changer le numéro `V` dans `app/sw.js`, valider, `git push`, puis `git subtree push --prefix app origin gh-pages`.
 Noms tunisiens : pecheentunisie.com, tunisie.fr, apneechasse.wordpress.com.

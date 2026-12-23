@@ -46,3 +46,20 @@ export function goodWindow(w, tz, now = Date.now()) {
   }
   return null;
 }
+// Au large, tout est plus strict : on doit pouvoir rentrer.
+export function safetyOff(h) {
+  const w = h.wind_speed_10m, g = h.wind_gusts_10m, s = h.wave_height;
+  if (w == null || g == null || s == null) return 'unknown';
+  if (w > 15 || g > 22 || s > 1.2) return 'nogo';
+  if (w > 10 || g > 16 || s > .7 || (h.visibility != null && h.visibility < 5000)) return 'caution';
+  return 'go';
+}
+// Première suite d'heures toutes sûres, départ après 5 h et retour avant 21 h. null si la sortie ne tient pas dans une journée.
+export function tripWindow(w, hours, tz, now = Date.now()) {
+  const n = Math.ceil(hours), hr = t => +new Date(t).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz });
+  for (let i = 0; i + n <= w.hours.length; i++) {
+    const h = w.hours[i]; if (h.t < now) continue; if (h.t > now + 5 * 864e5) break; const a = hr(h.t); if (a < 5 || a + n > 21) continue;
+    if (w.hours.slice(i, i + n).every(x => safetyOff(x) === 'go')) return { from: h.t, to: h.t + n * 3.6e6 };
+  }
+  return null;
+}
