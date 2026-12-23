@@ -1,0 +1,8 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Logos Fish Finder</title><style>
+@font-face{font-family:B;src:url(../app/vendor/bricolage-grotesque-latin-wght-normal.woff2);font-weight:200 800}
+@font-face{font-family:G;src:url(../app/vendor/figtree-latin-wght-normal.woff2);font-weight:300 900}
+body{margin:0;background:#eaf4f7;color:#08233f;font:16px/1.45 G;padding:32px}main{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:1240px;margin:auto}
+section{background:#fff;border-radius:24px;padding:28px;display:grid;grid-template-columns:200px 1fr;gap:26px;align-items:center}
+section>img{width:200px}h2{font:700 24px B;margin:0 0 6px}p{margin:0 0 16px}.w{display:flex;align-items:center;gap:12px;font:800 30px B;letter-spacing:-.02em}.w img{width:46px}
+.d{background:#062a4f;color:#fff;padding:12px 16px;border-radius:14px;margin-top:12px}.s{display:flex;gap:14px;align-items:end;margin-top:14px}</style><main id="m"></main><script>
+m.innerHTML=[['A','Sonar','Le corps du poisson est fait des ondes d’un sondeur. Moderne, le plus « appli ».'],['B','Épingle','Un repère GPS avec un poisson dedans. Se comprend tout de suite.'],['C','Luzzu','Les couleurs et l’œil peint des barques maltaises. Le plus lié à Malte.'],['D','Boussole','L’aiguille est un poisson. Met l’accent sur le guidage en mer.']].map(([k,n,t])=>`<section><img src="logo-${k}.svg"><div><h2>${k}. ${n}</h2><p>${t}</p><div class="w"><img src="logo-${k}.svg">Fish Finder</div><div class="w d"><img src="logo-${k}.svg">Fish Finder</div><div class="s"><img src="logo-${k}.svg" width="64"><img src="logo-${k}.svg" width="40"><img src="logo-${k}.svg" width="24"></div></div></section>`).join('')</script></html>
