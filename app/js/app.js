@@ -175,7 +175,7 @@ function todayView() {
   const place = w && (inMalta(w.lat, w.lon) ? PLACES.reduce((a, p) => distance(p[1], p[2], w.lat, w.lon) < distance(a[1], a[2], w.lat, w.lon) ? p : a)[0] : `${num(w.lat, 2)}, ${num(w.lon, 2)}`);
   return `${w && Date.now() - w.at > 7.2e6 ? `<p class="warn">${t('noNet').replace('{t}', time(w.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
   ${r ? `<div class="verdict ${r.safe}"><div><small>${place}, ${time(h.t)}</small><h2>${r.safe === 'unknown' ? '–' : t(r.safe)}</h2><p>${r.safe === 'unknown' ? t('noData') : t(r.safe + 'T')}</p><p class="wl">${t('wind')} ${num(h.wind_speed_10m)} kn · ${t('wave')} ${num(h.wave_height, 1)} m</p></div></div>` : `<p class="warn">${t('noData')}</p>`}
-  ${st.me ? '' : `<button class="cta wide" data-loc>${icon('loc')}${t('usePos')}</button>`}
+  ${canInstall() && isPhone ? `<button class="sec-b wide" data-install>${t('inst')}</button>` : ''}${st.me ? '' : `<button class="cta wide" data-loc>${icon('loc')}${t('usePos')}</button>`}
   <h2>${t('where')}</h2>${bad ? `<p class="mut">${t('whereNo')}</p>` : ''}${top.length ? `<ul class="list">${top.map(row).join('')}</ul><button class="link" data-all>${t('all')}</button>` : `<button class="cta wide" data-scanme>${icon('scan')}${t('scanMe')}</button>`}
   ${w ? `<h2>${t('nextw')}</h2><div class="win"><b>${gw ? `${time(gw.from, { weekday: 'long', day: 'numeric' })}, ${time(gw.from)} – ${time(gw.to)}` : t('noWin')}</b>${gw ? `<button class="sec-b" data-cal>${t('remind')}</button>` : ''}<button class="sec-b" data-alert>${t(store.get('alert', false) ? 'alertYes' : 'alertOn')}</button></div><details class="more" ${st.more ? 'open' : ''}><summary>${icon('sea')}<b>${t('detail')}</b></summary><div class="fd">${seaView()}</div></details>` : ''}`;
 }
@@ -252,7 +252,27 @@ function fishView() {
   const card = f => `<details id="f-${f.id}"><summary>${fishArt(f)}<span><b>${f[lang]}</b>${f.tn ? `<span class="tn"><bdi lang="aeb">${f.tn[0]}</bdi> · ${f.tn[1]}</span>` : ''}<small>${f.mt} · <i>${f.la}</i></small></span></summary><div class="fd"><div class="mon" role="img" aria-label="${t('seasonl')}: ${f.m.map(k => new Date(2026, k - 1, 15).toLocaleDateString(lang, { month: 'long' })).join(', ')}">${[...Array(12)].map((_, k) => `<i class="${f.m.includes(k + 1) ? 'y' : ''}${k + 1 === m ? ' n' : ''}">${mo(k + 1)}</i>`).join('')}</div><p><b>${t('depth')}</b> ${f.pel ? t('pelag') : `${f.d[0]}–${f.d[1]} m`}${f.min ? `<br><b>${t('min')}</b> ${f.min} cm` : ''}<br><b>${t('tech')}</b> ${f.how[lang]}<br><b>${t('baitl')}</b> ${f.bait[lang]}</p>${f.note ? `<p class="warn">${f.note[lang]}</p>` : ''}</div></details>`;
   return `<h2>${t('season')}</h2>${SPECIES.filter(f => f.m.includes(m)).map(card).join('')}<h2>${t('other')}</h2>${SPECIES.filter(f => !f.m.includes(m)).map(card).join('')}<h2>${t('hazards')}</h2>${HAZARDS.map(h => `<p class="warn"><b>${h[lang][0]}</b><br>${h[lang][1]}</p>`).join('')}`;
 }
-const rulesView = () => `<button class="back" data-tab="today">${icon('back')}${t('back')}</button><h2>${t('info')}</h2><p class="warn"><b>${t('sosT')}</b><br>${t('sos')}</p>${RULES[lang].map(r => `<article class="rule"><h3>${r[0]}</h3><p>${r[1]}</p><a href="${r[2]}" target="_blank" rel="noopener">${new URL(r[2]).hostname}</a></article>`).join('')}<p class="warn">${t('nav')}</p><h2>${t('backupT')}</h2><p>${t('backupP')}</p><div class="act"><button class="sec-b" data-backup>${t('backup')}</button><label class="sec-b">${t('restore')}<input type="file" id="rest" accept=".json,application/json" class="vh"></label></div>`;
+/* ---------- Installation ---------- */
+const APP_URL = 'https://zeineb2026.github.io/fish-finder/?installer', ua = navigator.userAgent;
+const isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), isPhone = isIos || /Android/.test(ua), inOtherApp = /FBAN|FBAV|Instagram|; wv\)/.test(ua);
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let askInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); askInstall = e; if ($('#dlg').open && $('#dlg .inst')) installForm(); else if (st.tab === 'today' || st.tab === 'rules') render(true); });
+addEventListener('appinstalled', () => { askInstall = null; if ($('#dlg .inst')) $('#dlg').close(); toast(t('instDone'), 8000); render(true); });
+const canInstall = () => !installed() && (isPhone || !!askInstall);
+function installForm() {
+  if (installed()) return;
+  dialog(`<div class="inst"><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>${t(isPhone ? 'inst' : 'instPc')}</h2><p>${t('instP')}</p>${inOtherApp ? `<p class="warn">${t('instApp')}</p>` : askInstall ? `<button class="cta wide" data-install>${t('instGo')}</button>` : `<ol>${t(isIos ? 'instIos' : 'instAnd').map(x => `<li>${x}</li>`).join('')}</ol>`}<button class="link" data-x>${t('later')}</button></div>`);
+}
+async function install() {
+  if (!askInstall) return installForm();
+  const p = askInstall; askInstall = null; p.prompt(); await p.userChoice; if ($('#dlg .inst')) $('#dlg').close(); render(true);
+}
+async function shareApp() {
+  try { if (navigator.share) await navigator.share({ title: 'Fish Finder', url: APP_URL }); else { await navigator.clipboard.writeText(APP_URL); toast(t('copied')); } } catch (e) { if (e.name !== 'AbortError') toast(APP_URL, 15000); }
+}
+const othersView = () => `<h2>${t('others')}</h2><div class="qr"><img src="icons/qr.svg" alt="QR code" width="200" height="200"><p>${t('othersP')}</p><button class="sec-b" data-share>${t('share')}</button><p class="mut">${t('ownData')}</p></div>`;
+const rulesView = () => `<button class="back" data-tab="today">${icon('back')}${t('back')}</button>${canInstall() ? `<button class="cta wide" data-install>${t(isPhone ? 'inst' : 'instPc')}</button>` : ''}${othersView()}<h2>${t('info')}</h2><p class="warn"><b>${t('sosT')}</b><br>${t('sos')}</p>${RULES[lang].map(r => `<article class="rule"><h3>${r[0]}</h3><p>${r[1]}</p><a href="${r[2]}" target="_blank" rel="noopener">${new URL(r[2]).hostname}</a></article>`).join('')}<p class="warn">${t('nav')}</p><h2>${t('backupT')}</h2><p>${t('backupP')}</p><div class="act"><button class="sec-b" data-backup>${t('backup')}</button><label class="sec-b">${t('restore')}<input type="file" id="rest" accept=".json,application/json" class="vh"></label></div>`;
 
 function render(keep) {
   document.documentElement.lang = lang; $('#lang').dataset.l = lang;
@@ -364,6 +384,7 @@ document.addEventListener('click', e => {
   else if (d.mine) pick(st.mine[d.mine]); else if ('loc' in d) locate(); else if ('all' in d) { st.tab = 'map'; open(true); render(); } else if ('scanme' in d) { st.tab = 'map'; open(false); render(); map.setView([st.me.lat, st.me.lon], 12, { animate: false }); scan(); }
   else if ('cal' in d) calendar(); else if ('alert' in d) toggleAlert(); else if ('add' in d) catchForm(); else if (d.catch) catchCard(st.catches.find(c => c.id === d.catch));
   else if ('delspot' in d) { if (!d.sure) { d.sure = 1; b.textContent = t('delQ'); b.classList.add('red'); return; } st.mine = st.mine.filter(s => s !== st.sel); store.set('mine', st.mine); st.sel = null; drawSpots(); render(); }
+  else if ('install' in d) install(); else if ('share' in d) shareApp();
   else if ('backup' in d) download('fish-finder-sauvegarde.json', 'application/json', JSON.stringify({ app: 'fish-finder', v: 1, mine: st.mine, catches: st.catches }));
   else if ('guide' in d) startGuide(st.sel); else if ('gpx' in d) gpx(st.sel); else if ('stop' in d) stopGuide();
   else if (d.fish) { st.tab = 'fish'; render(); const f = $('#f-' + d.fish); f.open = true; f.scrollIntoView({ block: 'start' }); }
@@ -383,6 +404,15 @@ async function start() {
   st.grids = [g, big]; largeLayer = paint(big);
   reliefLayer = paint(g); habLayer = paint(g, 'hab'); applyLayers();
   st.spots = findSpots(g, { limit: 40, exclude: avoid }); drawSpots(); render(true); weather(...MALTA.map((v, i) => i ? 14.45 : 35.98));
-  if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1') navigator.serviceWorker.register('sw.js').catch(console.warn);
+  if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1') keepFresh();
+  navigator.storage?.persist?.().catch(() => {});
+  if (new URLSearchParams(location.search).has('installer') && canInstall()) installForm();
+}
+// Nouvelle version : rechargement automatique, jamais pendant un guidage ou une saisie.
+function keepFresh() {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let fresh = false;
+  const go = () => { if (fresh && !st.target && !$('#dlg').open && (performance.now() < 15000 || document.hidden)) location.reload(); };
+  sw.addEventListener('controllerchange', () => { fresh = had; go(); });
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => document.hidden ? go() : r.update().catch(() => {}))).catch(console.warn);
 }
 start().catch(e => { console.error(e); toast(String(e)); });

@@ -4,6 +4,7 @@ Sur PC : double-clic sur `Lancer Fish Finder.bat` (Python nécessaire).
 Sur téléphone : https://zeineb2026.github.io/fish-finder/ (le GPS exige une adresse HTTPS).
 
 - `app/` : l'application, sans étape de compilation
+- `installer/Installer-Fish-Finder.png` : fiche avec QR code à envoyer ou imprimer
 - `logos/` : les quatre propositions (logo retenu : A, sonar)
 - `outils/build-data.mjs` : refabrique le relief de Malte 
 - `outils/build-large.mjs` : relief du large (jusqu'à la Sicile) ; `outils/build-offshore.mjs` : zones du large, limite des 20 milles et ports
